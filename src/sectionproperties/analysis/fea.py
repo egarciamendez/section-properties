@@ -236,16 +236,26 @@ class Tri6:
     node_ids: list[int]
     material: Material
 
-    # _m and _x0 are used for global coord to local coord mapping
-    _m: npt.NDArray[np.float64] = field(init=False)
-    _x0: npt.NDArray[np.float64] = field(init=False)
+    # _m and _x0 are used for global coord to local coord mapping, they are only
+    # worked out when a point is mapped onto the element
+    _m: npt.NDArray[np.float64] | None = field(init=False, default=None)
+    _x0: npt.NDArray[np.float64] | None = field(init=False, default=None)
 
-    def __post_init__(self) -> None:
-        """Sets up the global to local mapping."""
+    def _local_mapping(
+        self,
+    ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+        """Returns the global to local mapping, setting it up on first use.
+
+        Returns:
+            Mapping matrix and origin (``_m``, ``_x0``)
+        """
+        if self._m is not None and self._x0 is not None:
+            return self._m, self._x0
+
         # Create a mapping from global elm to local elm (unit triangle)
         # The result is used in the global to local mapping:
         # (eta, xi) = _M(x_global-_x0), zeta = 1-eta-xi
-        p0, p1, self._x0 = self.coords[:, 0:3].transpose()
+        p0, p1, x0 = self.coords[:, 0:3].transpose()
 
         # Shift the triangle so the x_3 vertex (global) is on the origin
         # ((eta, xi, zeta) = (0,0,1))
@@ -253,13 +263,16 @@ class Tri6:
         # At (0,0,1), N3=1, N1=N2=N4=...=0 (see Theoretical Background documentation)
         # since (x, y) = (sum(N_i(eta,xi,zeta)*x_i),  sum(N_i(eta,xi,zeta)*y_i)
         # then at (0,0,1): (x,y) = (x_3,y_3). ie: (x_3, y_3) => (0,0,1)
-        r0 = p0 - self._x0
-        r1 = p1 - self._x0
+        r0 = p0 - x0
+        r1 = p1 - x0
 
         # Assemble the equations to solve for the transformation for the unit triangle
         x = np.array([r0, r1]).transpose()
         b = np.array([[1, 0], [0, 1]])
-        self._m = np.linalg.solve(x, b)
+        m = np.linalg.solve(x, b)
+        self._m, self._x0 = m, x0
+
+        return m, x0
 
     def __repr__(self) -> str:
         """Object string representation.
@@ -935,7 +948,8 @@ class Tri6:
         Returns:
             Point in local coordinates (``eta``, ``xi``, ``zeta``)
         """
-        eta, xi = np.dot(self._m, p - self._x0)
+        m, x0 = self._local_mapping()
+        eta, xi = np.dot(m, p - x0)
         zeta = 1 - eta - xi
         return eta, xi, zeta
 

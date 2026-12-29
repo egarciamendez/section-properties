@@ -351,7 +351,7 @@ class StressPost:
                     continue
 
                 # create and set the mask for the current material
-                mask_array = np.ones(shape=len(self.section.elements), dtype=bool)
+                mask_array = np.ones(shape=self.section.num_elements, dtype=bool)
                 mask_array[group.el_ids] = False
                 triang.set_mask(mask_array)
 
@@ -769,7 +769,7 @@ class StressPost:
         pt_group = None
 
         for group in self.material_groups:
-            mask_array = np.ones(len(self.section.elements), dtype=bool)
+            mask_array = np.ones(self.section.num_elements, dtype=bool)
             mask_array[group.el_ids] = False
             triang.set_mask(mask_array)
             trifinder = triang.get_trifinder()

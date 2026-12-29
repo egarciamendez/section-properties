@@ -145,6 +145,16 @@ class Section:
                     self._region_group[region] = group_idx
                     break
 
+        # give every material group the ids of its elements; the Tri6 objects
+        # themselves are only built when a group is asked for them
+        element_group = self._region_group[self._mesh_attributes]
+
+        for group_idx, group in enumerate(self._material_groups):
+            group._link_elements(  # pyright: ignore [reportPrivateUsage]
+                el_ids=np.flatnonzero(element_group == group_idx).tolist(),
+                source=self._all_elements,
+            )
+
         # number of finite elements in the mesh
         self.num_elements = len(self.mesh_elements)
 
@@ -184,7 +194,7 @@ class Section:
         return by_region[self._mesh_attributes]
 
     def _build_elements(self) -> None:
-        """Creates the ``Tri6`` element objects and fills the material groups."""
+        """Creates the ``Tri6`` element objects."""
         elements: list[fea.Tri6] = []
 
         for i, node_ids in enumerate(self.mesh_elements):
@@ -195,11 +205,6 @@ class Section:
 
             element = fea.Tri6(i, self._element_coords[i].copy(), node_ids, material)
             elements.append(element)
-
-            group_idx = int(self._region_group[region])
-
-            if group_idx >= 0:
-                self._material_groups[group_idx].add_element(element=element)
 
         self._elements = elements
 
@@ -215,6 +220,16 @@ class Section:
 
         return cast("list[fea.Tri6]", self._elements)
 
+    def _all_elements(self) -> list[fea.Tri6]:
+        """Returns the ``Tri6`` elements, for the material groups to draw from.
+
+        A bound method rather than a lambda, so that the section can be pickled.
+
+        Returns:
+            List of ``Tri6`` elements
+        """
+        return self.elements
+
     @property
     def material_groups(self) -> list[MaterialGroup]:
         """Finite elements and stress results grouped by material.
@@ -222,9 +237,6 @@ class Section:
         Returns:
             List of ``MaterialGroup`` objects
         """
-        if self._elements is None:
-            self._build_elements()
-
         return self._material_groups
 
     @property
@@ -1954,7 +1966,7 @@ class Section:
 
         console.print("Mesh Statistics:", style="bold underline magenta")
         console.print(f"- {self.num_nodes} nodes")
-        console.print(f"- {len(self.elements)} elements")
+        console.print(f"- {self.num_elements} elements")
 
         regions = max(self._mesh_attributes) + 1
         text = f"- {regions} region"
@@ -3581,14 +3593,25 @@ class Section:
         return stress_pts
 
 
-def tri6_list() -> list[fea.Tri6]:
-    """Helper function -> creates an empty list of ``Tri6`` elements."""
-    return []
-
-
 def int_list() -> list[int]:
     """Helper function -> creates an empty list of ``int``s."""
     return []
+
+
+@dataclass
+class _ElementStore:
+    """Element objects of a material group.
+
+    A copy of a material group shares the store of the original, so both give the
+    same list of elements, whichever of the two is read first.
+
+    Args:
+        source: Returns the elements of the whole mesh, indexed by element ID
+        elements: Elements of the group, ``None`` until they are first read
+    """
+
+    source: Callable[[], list[fea.Tri6]] | None = None
+    elements: list[fea.Tri6] | None = None
 
 
 @dataclass
@@ -3599,6 +3622,10 @@ class MaterialGroup:
     ``material``. The ``stress_result`` variable provides storage for stresses related
     each material.
 
+    A group that belongs to a :class:`~sectionproperties.analysis.section.Section` only
+    stores the IDs of its elements. The element objects are built when ``elements`` is
+    first read.
+
     Args:
         num_nodes (int): Number of nodes in the finite element mesh
         material (Material): Material object for the current MaterialGroup
@@ -3606,7 +3633,7 @@ class MaterialGroup:
             :class:`~sectionproperties.post.stress_post.StressResult` object for saving
             the stresses of the current material
         elements (list[Tri6]): A list of finite element objects that are of the current
-            material type
+            material type, built on first access
         el_ids (list[int]): A list of the element IDs of the elements that are of the
             current material type
     """
@@ -3614,8 +3641,10 @@ class MaterialGroup:
     num_nodes: int
     material: pre.Material
     stress_result: sp_stress_post.StressResult = field(init=False)
-    elements: list[fea.Tri6] = field(init=False, default_factory=tri6_list)
     el_ids: list[int] = field(init=False, default_factory=int_list)
+    _store: _ElementStore = field(
+        init=False, default_factory=_ElementStore, repr=False, compare=False
+    )
 
     def __post_init__(self) -> None:
         """Allocates the stress_result parameter."""
@@ -3633,3 +3662,36 @@ class MaterialGroup:
         # add Tri6 element to the list of elements
         self.elements.append(element)
         self.el_ids.append(element.el_id)
+
+    def _link_elements(
+        self,
+        el_ids: list[int],
+        source: Callable[[], list[fea.Tri6]],
+    ) -> None:
+        """Sets the element IDs of the group without building its elements.
+
+        Args:
+            el_ids: IDs of the elements that are of the current material type
+            source: Returns the elements of the whole mesh, indexed by element ID.
+                Only called when ``elements`` is first read.
+        """
+        self.el_ids = el_ids
+        self._store = _ElementStore(source=source)
+
+    @property
+    def elements(self) -> list[fea.Tri6]:
+        """Finite element objects that are of the current material type.
+
+        Returns:
+            List of ``Tri6`` elements
+        """
+        store = self._store
+
+        if store.elements is None:
+            if store.source is None:
+                store.elements = []
+            else:
+                mesh_elements = store.source()
+                store.elements = [mesh_elements[el_id] for el_id in self.el_ids]
+
+        return store.elements
