@@ -332,3 +332,17 @@ def test_warping_integrals_and_coefficients_match(composite: bool) -> None:
         np.array(batch.monosymmetry_integrals(shifted, elastic_modulus, phi)),
         np.array(monos),
     )
+
+
+@pytest.mark.parametrize("size", [7, 10_001, 40_000])
+def test_mesh_dot_matches_matmul(size: int) -> None:
+    """The product is the same below and above the size where BLAS uses threads."""
+    rng = np.random.default_rng(size)
+    a = rng.normal(size=size)
+    vector = rng.normal(size=size)
+    columns = rng.normal(size=(size, 3))
+
+    assert batch.mesh_dot(a, vector) == pytest.approx(a @ vector, rel=1e-12)
+    assert batch.mesh_dot(a, vector).shape == ()
+    assert batch.mesh_dot(a, columns) == pytest.approx(a @ columns, rel=1e-12)
+    assert batch.mesh_dot(a, columns).shape == (3,)
