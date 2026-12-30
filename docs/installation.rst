@@ -41,14 +41,14 @@ Installing ``PARDISO`` Solver
 -----------------------------
 
 The warping analysis solves a sparse system of equations. By default this is done with
-``SuperLU``, the sparse solver in ``scipy``. For the meshes of typical cross-sections it
-is as fast as or faster than the alternative below, so most users do not need anything
-else.
+``SuperLU``, the sparse solver in ``scipy``. It needs no extra package and is enough for
+the meshes of typical cross-sections.
 
 ``PARDISO`` (see `pypardiso <https://github.com/haasad/PyPardisoProject>`_) is an
 alternative for large meshes. When it is installed, it solves the warping analysis of
-meshes with 100 000 nodes or more, and smaller meshes are still solved with ``SuperLU``.
-How much time it saves depends on the shape of the section. As an indication, the
+meshes with 100 000 nodes or more. Smaller meshes are still solved with ``SuperLU``,
+because there ``PARDISO`` gains little and is slower on some processors. How much time
+it saves on a large mesh depends on the shape of the section. As an indication, the
 warping analysis of a solid section is roughly twice as fast at 200 000 nodes and
 several times faster at 400 000 nodes. For a thin-walled section the two solvers take
 about the same time at 100 000 nodes, and ``PARDISO`` is about 1.3 times faster at
