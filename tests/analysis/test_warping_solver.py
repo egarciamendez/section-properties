@@ -143,8 +143,38 @@ def pardiso(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> 
         pytest.skip("pypardiso is not installed")
 
     monkeypatch.setattr(warping, "HAS_PARDISO", use_pardiso)
+    monkeypatch.setattr(warping, "PARDISO_MIN_SIZE", 0)
 
     return use_pardiso
+
+
+def test_pardiso_is_only_used_for_large_systems(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Small systems are solved with SuperLU, also when PARDISO is installed."""
+    if not warping.HAS_PARDISO:
+        pytest.skip("pypardiso is not installed")
+
+    section = i_beam()
+    size = section.num_nodes
+
+    monkeypatch.setattr(warping, "PARDISO_MIN_SIZE", size + 1)
+    small = torsion_solver(section)
+
+    monkeypatch.setattr(warping, "PARDISO_MIN_SIZE", size)
+    large = torsion_solver(section)
+
+    assert small.lu is not None
+    assert small.k_upper is None
+    assert large.lu is None
+    assert large.k_upper is not None
+
+    _, _, _, f_torsion, _ = torsion_entries(section)
+    expected = small.solve(f=f_torsion)
+
+    np.testing.assert_allclose(
+        large.solve(f=f_torsion), expected, rtol=0, atol=1e-9 * np.abs(expected).max()
+    )
 
 
 @pytest.mark.usefixtures("pardiso")

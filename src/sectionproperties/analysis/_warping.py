@@ -6,10 +6,11 @@ without notice.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import functools
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
-from scipy.sparse import coo_matrix, csc_matrix
+from scipy.sparse import coo_matrix, csc_matrix, triu
 from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu, spsolve
 
@@ -18,11 +19,48 @@ from sectionproperties.analysis.solver import sp_solve
 
 if TYPE_CHECKING:
     import numpy.typing as npt
+    import pypardiso
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.linalg import SuperLU
 
     from sectionproperties.analysis._batch import ElementBatch
 
 
 HAS_PARDISO = sp_solve is not spsolve
+
+# PARDISO only pays off on large systems. Below this number of unknowns SuperLU is
+# as fast or faster, and every PARDISO call leaves the OpenMP threads of MKL spinning
+# for a moment, which slows down whatever runs next.
+PARDISO_MIN_SIZE = 100_000
+
+# PARDISO parameters (``iparm``, one-based). With the defaults of PARDISO the ordering
+# takes most of the time.
+PARDISO_IPARM = {
+    1: 1,  # use these parameters instead of the defaults
+    2: 3,  # parallel nested dissection ordering
+    8: 0,  # no iterative refinement
+    10: 8,  # pivot perturbation, the default for symmetric matrices
+}
+
+
+@functools.cache
+def pardiso_solver() -> pypardiso.PyPardisoSolver:
+    """Returns the PARDISO solver for symmetric positive definite matrices.
+
+    PARDISO keeps the factorisation of the last matrix it was given, so a single solver
+    is shared.
+
+    Returns:
+        PARDISO solver
+    """
+    import pypardiso
+
+    solver = pypardiso.PyPardisoSolver(mtype=2)
+
+    for index, value in PARDISO_IPARM.items():
+        solver.set_iparm(index, value)
+
+    return solver
 
 
 def assemble_torsion_entries(
@@ -133,6 +171,9 @@ class WarpingSolver:
     once on construction and reused for every right hand side passed to
     :meth:`solve`.
 
+    The matrix is factorised with SuperLU, or with PARDISO when ``pypardiso`` is
+    installed and the system has at least ``PARDISO_MIN_SIZE`` unknowns.
+
     The null space of ``k`` contains a constant for every connected region of the
     mesh, so one degree of freedom is fixed per region. A mesh with more than one region
     is not valid for a warping analysis, but the analysis still runs, as it does with
@@ -197,20 +238,23 @@ class WarpingSolver:
             dtype=float,
         )
 
-        # PARDISO keeps the factorisation of the last matrix it was given, SuperLU is
-        # told the matrix is symmetric positive definite: symmetric ordering and no
-        # partial pivoting
         self.k_pinned = k_pinned
-        self.lu = (
-            None
-            if HAS_PARDISO
-            else splu(
+        self.lu: SuperLU | None = None
+        self.k_upper: csr_matrix | None = None
+
+        if HAS_PARDISO and n_size >= PARDISO_MIN_SIZE:
+            # PARDISO takes the upper triangle of a symmetric matrix
+            self.k_upper = triu(k_pinned, format="csr")
+            pardiso_solver().factorize(self.k_upper)
+        else:
+            # SuperLU is told the matrix is symmetric positive definite: symmetric
+            # ordering and no partial pivoting
+            self.lu = splu(
                 k_pinned,
                 permc_spec="MMD_AT_PLUS_A",
                 diag_pivot_thresh=0.0,
                 options={"SymmetricMode": True},
             )
-        )
 
     def solve(
         self,
@@ -236,11 +280,12 @@ class WarpingSolver:
         rhs[self.pinned, ...] = 0.0
 
         if self.lu is None:
-            u = np.asarray(sp_solve(A=self.k_pinned, b=rhs), dtype=float)
+            # PARDISO factorises again if another matrix was solved in the meantime
+            k_upper = cast("csr_matrix", self.k_upper)
+            u = np.asarray(pardiso_solver().solve(k_upper, rhs), dtype=float)
         else:
             u = np.asarray(self.lu.solve(rhs), dtype=float)
 
-        # PARDISO returns a single column right hand side as a vector
         u = u.reshape(load.shape)
 
         return u - (self.c @ u) / float(self.c.sum())

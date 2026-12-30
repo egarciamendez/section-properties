@@ -40,14 +40,23 @@ To take advantage of this increase in performance you can install ``numba`` alon
 Installing ``PARDISO`` Solver
 -----------------------------
 
-The default sparse solver used in ``scipy`` is ``SuperLU``.
-It performs okay for small matrices but appears to be slower for larger matrices. The
-``PARDISO`` solver is a much faster alternative
-(see `pypardiso <https://github.com/haasad/PyPardisoProject>`_), but it requires the
-installation of the ``MKL`` library, which takes a lot of disk space. Note that this
-library is only available for Linux and Windows systems.
+The warping analysis solves a sparse system of equations. By default this is done with
+``SuperLU``, the sparse solver in ``scipy``. For the meshes of typical cross-sections it
+is as fast as or faster than the alternative below, so most users do not need anything
+else.
 
-If you do not have a disk space constraint, you can install the ``PARDISO`` solver with:
+``PARDISO`` (see `pypardiso <https://github.com/haasad/PyPardisoProject>`_) is an
+alternative for large meshes. When it is installed, it solves the warping analysis of
+meshes with 100 000 nodes or more, and smaller meshes are still solved with ``SuperLU``.
+How much time it saves depends on the shape of the section. As an indication, the
+warping analysis of a solid section is roughly twice as fast at 200 000 nodes and
+several times faster at 400 000 nodes. For a thin-walled section the two solvers take
+about the same time at 100 000 nodes, and ``PARDISO`` is about 1.3 times faster at
+400 000 nodes. The other steps of an analysis take the same time with either solver.
+
+``PARDISO`` requires the ``MKL`` library, which takes a lot of disk space and is only
+available for Linux and Windows systems. If you analyse meshes of this size and do not
+have a disk space constraint, you can install the ``PARDISO`` solver with:
 
 .. code-block:: shell
 
