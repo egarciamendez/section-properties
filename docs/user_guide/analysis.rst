@@ -14,6 +14,25 @@ various types of cross-sectional analyses.
 .. automethod:: sectionproperties.analysis.section.Section.__init__
     :noindex:
 
+The analyses work on arrays of the mesh that are stored when the ``Section`` object is
+created. The finite element objects in ``elements``, the ``material_groups`` and the
+``mesh_search_tree`` are each built from those arrays the first time they are read. A
+material group lists the IDs of its elements in ``el_ids`` and only builds the element
+objects when its own ``elements`` are read. The geometric, warping and stress analyses
+do not build the element objects. The number of elements is available as
+``num_elements`` without building the elements. ``elements``, ``material_groups`` and
+``mesh_search_tree`` cannot be reassigned.
+
+.. warning::
+
+    Do not change the inputs of a ``Section`` object after it has been created. Editing
+    an element in place, for example its ``coords`` or its ``material``, changes the
+    methods that read the elements, such as ``get_stress_at_points``, but not the
+    analyses that read the mesh arrays. The results then no longer describe the same
+    cross-section. The ``StressPost`` objects returned by earlier stress analyses share
+    the elements with the ``Section`` object, so they see the edit as well. Create a new
+    ``Section`` object after changing the geometry, the mesh, a material or an element.
+
 Checking Mesh Quality
 ---------------------
 

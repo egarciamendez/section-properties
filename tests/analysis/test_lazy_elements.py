@@ -156,6 +156,36 @@ def test_copied_section_groups_use_the_elements_of_the_copy(
     assert other.elements[0] is not sec.elements[0]
 
 
+@pytest.mark.parametrize("read_groups_first", [True, False])
+def test_shallow_copy_groups_use_the_elements_of_the_copy(
+    read_groups_first: bool,
+) -> None:
+    """Tests a shallow copy that is made before anything is built.
+
+    Args:
+        read_groups_first: If True, the groups are read before the elements
+    """
+    sec = composite_section()
+    other = copy.copy(sec)
+
+    for section in (sec, other):
+        if read_groups_first:
+            in_groups = [
+                el for group in section.material_groups for el in group.elements
+            ]
+            elements = section.elements
+        else:
+            elements = section.elements
+            in_groups = [
+                el for group in section.material_groups for el in group.elements
+            ]
+
+        assert len(in_groups) == section.num_elements
+        assert all(el is elements[el.el_id] for el in in_groups)
+
+    assert other.elements[0] is not sec.elements[0]
+
+
 def test_material_group_add_element() -> None:
     """Tests that elements can still be added to a group one by one."""
     sec = composite_section()
