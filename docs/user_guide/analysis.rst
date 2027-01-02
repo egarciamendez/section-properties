@@ -15,11 +15,12 @@ various types of cross-sectional analyses.
     :noindex:
 
 The analyses work on arrays of the mesh that are stored when the ``Section`` object is
-created. The finite element objects in ``elements`` and the ``material_groups`` that
-hold them are built together from those arrays the first time either of them is read,
-and the ``mesh_search_tree`` the first time it is read. An analysis that does not need
-them does not build them. The number of elements is available as ``num_elements``
-without building the elements. ``elements``, ``material_groups`` and
+created. The finite element objects in ``elements``, the ``material_groups`` and the
+``mesh_search_tree`` are each built from those arrays the first time they are read. A
+material group lists the IDs of its elements in ``el_ids`` and only builds the element
+objects when its own ``elements`` are read. The geometric, warping and stress analyses
+do not build the element objects. The number of elements is available as
+``num_elements`` without building the elements. ``elements``, ``material_groups`` and
 ``mesh_search_tree`` cannot be reassigned.
 
 .. warning::
