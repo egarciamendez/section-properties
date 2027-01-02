@@ -27,11 +27,35 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import cache
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 
 from sectionproperties.analysis.fea import gauss_points, h_inv
+
+
+def mesh_dot(
+    a: npt.NDArray[np.float64],
+    b: npt.NDArray[np.float64],
+) -> Any:
+    """Inner product of a vector with an array, over the first axis.
+
+    Use this instead of ``a @ b`` or ``a.dot(b)`` for vectors that are as long as the
+    mesh.  OpenBLAS spreads such a product over all cores once the vectors have more
+    than 10 000 entries, which takes longer than one core does.  On Linux the threads
+    keep spinning afterwards and slow down the code that follows.  ``einsum`` does
+    not call BLAS.
+
+    Args:
+        a: Vector of size ``[n]``
+        b: Array of size ``[n]`` or ``[n x ...]``
+
+    Returns:
+        Sum of ``a[i] * b[i]``: a scalar if ``b`` is a vector, otherwise an array with
+        the trailing size of ``b``
+    """
+    return np.einsum("i,i...->...", a, b)
 
 
 @cache

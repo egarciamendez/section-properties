@@ -350,14 +350,18 @@ class Section:
             e = self._element_elastic_modulus
 
             self.section_props.area = float(area.sum())
-            self.section_props.mass = float(area @ self._element_density)
-            self.section_props.ea = float(area @ e)
-            self.section_props.ga = float(area @ self._element_shear_modulus)
-            self.section_props.qx = float(qx @ e)
-            self.section_props.qy = float(qy @ e)
-            self.section_props.ixx_g = float(ixx_g @ e)
-            self.section_props.iyy_g = float(iyy_g @ e)
-            self.section_props.ixy_g = float(ixy_g @ e)
+            self.section_props.mass = float(
+                sp_batch.mesh_dot(area, self._element_density)
+            )
+            self.section_props.ea = float(sp_batch.mesh_dot(area, e))
+            self.section_props.ga = float(
+                sp_batch.mesh_dot(area, self._element_shear_modulus)
+            )
+            self.section_props.qx = float(sp_batch.mesh_dot(qx, e))
+            self.section_props.qy = float(sp_batch.mesh_dot(qy, e))
+            self.section_props.ixx_g = float(sp_batch.mesh_dot(ixx_g, e))
+            self.section_props.iyy_g = float(sp_batch.mesh_dot(iyy_g, e))
+            self.section_props.ixy_g = float(sp_batch.mesh_dot(ixy_g, e))
 
             if progress and task is not None:
                 progress.update(task_id=task, advance=self.num_elements)
@@ -534,8 +538,8 @@ class Section:
         # Since c_g[i] = integral(G N_i dA), its dot product with the squared
         # nodal radii gives the G-weighted polar moment about the same pole.
         xy = self.mesh_nodes - self.get_c()
-        polar_g = c_g @ np.sum(xy**2, axis=1)
-        props.gj = polar_g - omega_g.dot(f_g)
+        polar_g = sp_batch.mesh_dot(c_g, np.sum(xy**2, axis=1))
+        props.gj = polar_g - sp_batch.mesh_dot(omega_g, f_g)
         props.omega_g = omega_g
 
         if progress and task is not None:
@@ -789,7 +793,7 @@ class Section:
             self.section_props.phi_shear = phi_shear
 
             # determine the torsion constant
-            self.section_props.j = ixx_c + iyy_c - omega.dot(f_torsion)
+            self.section_props.j = ixx_c + iyy_c - sp_batch.mesh_dot(omega, f_torsion)
 
             # assemble shear centre and warping moment integrals
             def assemble_sc_warping_integrals(
@@ -840,8 +844,12 @@ class Section:
             # calculate shear centres (elasticity approach)
             phi = self.get_phi()
             delta_s = 2 * (1 + nu_eff) * (ixx_c * iyy_c - ixy_c**2)
-            x_se = (1 / delta_s) * ((nu_eff / 2 * sc_xint) - f_torsion.dot(phi_shear))
-            y_se = (1 / delta_s) * ((nu_eff / 2 * sc_yint) + f_torsion.dot(psi_shear))
+            x_se = (1 / delta_s) * (
+                (nu_eff / 2 * sc_xint) - sp_batch.mesh_dot(f_torsion, phi_shear)
+            )
+            y_se = (1 / delta_s) * (
+                (nu_eff / 2 * sc_yint) + sp_batch.mesh_dot(f_torsion, psi_shear)
+            )
             x11_se, y22_se = fea.principal_coordinate(phi=phi, x=x_se, y=y_se)
 
             # calculate shear centres (Trefftz's approach)
@@ -1076,12 +1084,12 @@ class Section:
             e = self._element_elastic_modulus
 
             self.section_props.area = float(area.sum())
-            self.section_props.ea = float(area @ e)
-            self.section_props.qx = float(qx @ e)
-            self.section_props.qy = float(qy @ e)
-            self.section_props.ixx_g = float(ixx_g @ e)
-            self.section_props.iyy_g = float(iyy_g @ e)
-            self.section_props.ixy_g = float(ixy_g @ e)
+            self.section_props.ea = float(sp_batch.mesh_dot(area, e))
+            self.section_props.qx = float(sp_batch.mesh_dot(qx, e))
+            self.section_props.qy = float(sp_batch.mesh_dot(qy, e))
+            self.section_props.ixx_g = float(sp_batch.mesh_dot(ixx_g, e))
+            self.section_props.iyy_g = float(sp_batch.mesh_dot(iyy_g, e))
+            self.section_props.ixy_g = float(sp_batch.mesh_dot(ixy_g, e))
 
             if progress and task is not None:
                 progress.update(task_id=task, advance=self.num_elements)
@@ -1257,7 +1265,7 @@ class Section:
             else:
                 ixx_c, iyy_c, _ = self.get_ic()
 
-            self.section_props.j = ixx_c + iyy_c - omega.dot(f_torsion)
+            self.section_props.j = ixx_c + iyy_c - sp_batch.mesh_dot(omega, f_torsion)
 
         # conduct warping analysis
         if self.time_info:

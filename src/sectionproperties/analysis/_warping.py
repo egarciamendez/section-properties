@@ -243,7 +243,7 @@ class WarpingSolver:
         # PARDISO returns a single column right hand side as a vector
         u = u.reshape(load.shape)
 
-        return u - (self.c @ u) / float(self.c.sum())
+        return u - sp_batch.mesh_dot(self.c, u) / float(self.c.sum())
 
     def check_equilibrium(
         self,
