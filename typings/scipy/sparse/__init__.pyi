@@ -14,3 +14,7 @@ class coo_matrix:
         shape: tuple[int, int],
         dtype: np.dtype | type,
     ) -> None: ...
+
+class csr_matrix: ...
+
+def triu(A: csc_matrix, format: str) -> csr_matrix: ...  # noqa: A002
